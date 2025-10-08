@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Urutkan Kata - Drag & Drop</title>
+<style>
+  :root{
+    --green-dark: #155724;    /* background layer - hijau tua */
+    --green-light: #d4f5d8;   /* skin soal - hijau muda */
+    --white: #ffffff;         /* teks area - putih */
+    --pill-radius: 20px;
+    --shadow: 0 4px 10px rgba(0,0,0,0.12);
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    background:var(--green-dark);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    box-sizing:border-box;
+  }
+
+  .container{
+    width:100%;
+    max-width:900px;
+    background:var(--green-light);
+    border-radius:12px;
+    padding:20px;
+    box-shadow:var(--shadow);
+    color:#0b3a12;
+  }
+
+  h1{
+    margin:0 0 10px 0;
+    font-size:22px;
+  }
+  p.instruksi{
+    margin:0 0 18px 0;
+    color:#0c4b1a;
+  }
+
+  .top-row{
+    display:flex;
+    gap:16px;
+    align-items:flex-start;
+    flex-wrap:wrap;
+  }
+
+  /* area pool kata (tempat kata yang bisa di-drag) */
+  .pool{
+    flex:1 1 320px;
+    min-height:120px;
+    padding:12px;
+    background:rgba(255,255,255,0.9);
+    border-radius:10px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    align-content:flex-start;
+  }
+
+  .word{
+    user-select:none;
+    padding:8px 12px;
+    background:#f1fff2;
+    border:1px solid #bfe8c2;
+    border-radius:var(--pill-radius);
+    cursor:grab;
+    box-shadow:0 1px 2px rgba(0,0,0,0.06);
+    white-space:nowrap;
+    font-weight:600;
+  }
+
+  .word[draggable="false"]{
+    opacity:0.25;
+    cursor:not-allowed;
+  }
+
+  /* "teks area" area (drop zone) */
+  .drop-area{
+    flex:1 1 320px;
+    min-height:120px;
+    padding:12px;
+    background:var(--white);
+    border-radius:10px;
+    border:2px dashed #e0e0e0;
+    display:flex;
+    align-items:flex-start;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+
+  .drop-area.focus{
+    border-color:#8fd88b;
+    box-shadow:0 6px 18px rgba(0,0,0,0.08);
+  }
+
+  .controls{
+    margin-top:16px;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    flex-wrap:wrap;
+  }
+
+  button{
+    padding:10px 14px;
+    border-radius:8px;
+    border:0;
+    cursor:pointer;
+    font-weight:600;
+    box-shadow:0 2px 6px rgba(0,0,0,0.08);
+  }
+
+  .btn-check{
+    background:#2e7d32;
+    color:white;
+  }
+  .btn-reset{
+    background:#f0f0f0;
+    color:#333;
+  }
+
+  .feedback{
+    margin-left:12px;
+    font-weight:700;
+  }
+
+  /* small helper */
+  .small{
+    font-size:13px;
+    color:#0b3a12;
+    margin-top:8px;
+  }
+
+  /* responsive */
+  @media (max-width:700px){
+    .top-row{flex-direction:column;}
+  }
+</style>
+</head>
+<body>
+  <div class="container" role="main" aria-labelledby="title">
+    <h1 id="title">Tugas: Urutkan Kata (Drag & Drop)</h1>
+    <p class="instruksi">Seret kata-kata dari kolom kiri ke <strong>teks area</strong> di kanan untuk menyusun kalimat berbahasa Inggris. Kata yang dipindah akan hilang dari kolom kiri. Setelah selesai, tekan tombol <strong>Hasil</strong>.</p>
+
+    <div class="top-row">
+      <!-- Pool kata -->
+      <div>
+        <div style="margin-bottom:8px;font-weight:700;">Kata-kata (seret dari sini):</div>
+        <div id="pool" class="pool" aria-label="Kumpulan kata yang dapat diseret"></div>
+      </div>
+
+      <!-- Drop zone (fungsi sebagai teks area putih) -->
+      <div style="flex:1">
+        <div style="margin-bottom:8px;font-weight:700;">Teks Area (drop di sini):</div>
+        <div id="dropArea" class="drop-area" tabindex="0" aria-label="Teks area untuk meletakkan kata"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="shuffleBtn" class="btn-reset" title="Acak ulang kata">Acak Ulang</button>
+      <button id="checkBtn" class="btn-check">Hasil</button>
+      <button id="resetBtn" class="btn-reset">Reset</button>
+      <div id="feedback" class="feedback" aria-live="polite"></div>
+    </div>
+
+    <div class="small">Contoh jawaban yang benar: <em>[I] [am] [going] [to] [the] [city] [kudus] [and] [jepara]</em></div>
+  </div>
+
+<script>
+/*
+  Implementasi:
+  - Daftar kata awal (9 kata).
+  - Di-load dalam susunan acak (shuffle).
+  - Drag dari pool ke drop area; elemen di-pool dihapus (disembunyikan) saat dipindah.
+  - Tombol Hasil memeriksa apakah urutan kata di drop area tepat (sama persis).
+  - Reset mengembalikan semuanya ke keadaan awal (acak ulang).
+  - Tombol Acak Ulang mengacak kata pool lagi (tetap mengosongkan drop area).
+*/
+
+const correctWords = ["I","am","going","to","the","city","kudus","and","jepara"];
+
+// initial words list (clone from correctWords to allow shuffle)
+let words = [...correctWords];
+
+// Utilities
+function shuffle(array){
+  // Fisher–Yates
+  for(let i=array.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
+const poolEl = document.getElementById('pool');
+const dropArea = document.getElementById('dropArea');
+const feedbackEl = document.getElementById('feedback');
+const checkBtn = document.getElementById('checkBtn');
+const resetBtn = document.getElementById('resetBtn');
+const shuffleBtn = document.getElementById('shuffleBtn');
+
+let placedOrder = []; // kata-kata dalam drop area (dalam urutan ditempatkan)
+
+// render pool dari array 'words'
+function renderPool(){
+  poolEl.innerHTML = '';
+  words.forEach((w, idx) => {
+    const span = document.createElement('div');
+    span.className = 'word';
+    span.draggable = true;
+    span.textContent = w;
+    span.dataset.index = idx;
+    span.addEventListener('dragstart', onDragStart);
+    poolEl.appendChild(span);
+  });
+}
+
+// create a visual token in drop area
+function createPlacedToken(text){
+  const t = document.createElement('div');
+  t.className = 'word';
+  t.textContent = text;
+  // make it not draggable from drop area (require reset to move back)
+  t.draggable = false;
+  return t;
+}
+
+/* Drag & Drop handlers */
+function onDragStart(e){
+  const text = e.target.textContent;
+  e.dataTransfer.setData('text/plain', text);
+  // use effect
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+// allow drop
+dropArea.addEventListener('dragover', function(e){
+  e.preventDefault();
+  dropArea.classList.add('focus');
+  e.dataTransfer.dropEffect = 'move';
+});
+
+dropArea.addEventListener('dragleave', function(){
+  dropArea.classList.remove('focus');
+});
+
+dropArea.addEventListener('drop', function(e){
+  e.preventDefault();
+  dropArea.classList.remove('focus');
+  const text = e.dataTransfer.getData('text/plain');
+  if(!text) return;
+
+  // add to placed order
+  placedOrder.push(text);
+
+  // create visual token inside drop area
+  const token = createPlacedToken(text);
+  dropArea.appendChild(token);
+
+  // remove the text from pool (first occurrence)
+  const poolItems = Array.from(poolEl.children);
+  const found = poolItems.find(el => el.textContent === text && el.draggable === true);
+  if(found){
+    poolEl.removeChild(found);
+  }
+
+  // clear feedback on action
+  feedbackEl.textContent = '';
+});
+
+/* Buttons */
+checkBtn.addEventListener('click', function(){
+  // build candidate sentence array from placedOrder
+  const candidate = placedOrder;
+
+  // Compare exactly to correctWords
+  const ok = (candidate.length === correctWords.length) &&
+             candidate.every((w,i) => w === correctWords[i]);
+
+  if(ok){
+    feedbackEl.style.color = '#0b6623';
+    feedbackEl.textContent = 'hebat jawaban anda benar';
+  } else {
+    feedbackEl.style.color = '#8b1a1a';
+    feedbackEl.textContent = 'maaf jawaban anda salah ulangi lagi';
+  }
+});
+
+// Reset: clear drop area and re-render pool (randomized)
+resetBtn.addEventListener('click', function(){
+  resetAll(true);
+});
+
+shuffleBtn.addEventListener('click', function(){
+  // only reshuffle pool, clear drop area
+  resetAll(false);
+});
+
+// Reset function
+function resetAll(fullReset=true){
+  // clear drop area
+  dropArea.innerHTML = '';
+  placedOrder = [];
+  feedbackEl.textContent = '';
+
+  if(fullReset){
+    // shuffle words and render
+    words = shuffle([...correctWords]);
+  } else {
+    // shuffle but still use original set
+    words = shuffle([...correctWords]);
+  }
+  renderPool();
+}
+
+/* Allow keyboard dropping: pressing Enter on focused pool item will "drop" it */
+poolEl.addEventListener('keydown', function(e){
+  if(e.key === 'Enter' || e.key === ' '){
+    const focused = document.activeElement;
+    if(focused && focused.classList.contains('word') && focused.draggable){
+      const text = focused.textContent;
+      placedOrder.push(text);
+      dropArea.appendChild(createPlacedToken(text));
+      focused.remove();
+    }
+  }
+});
+
+/* Make pool items focusable for keyboard */
+function addPoolFocusability(){
+  Array.from(poolEl.children).forEach(el => {
+    el.tabIndex = 0;
+  });
+}
+
+/* initialize */
+(function init(){
+  words = shuffle([...correctWords]);
+  renderPool();
+  // after rendering, make them focusable
+  setTimeout(addPoolFocusability, 50);
+})();
+
+</script>
+</body>
+</html>
